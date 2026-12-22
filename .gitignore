@@ -17,3 +17,7 @@ artifacts/
 
 # Compiled Apple Vision helper.
 tools/lift/
+tools/image-review/
+
+# Private image-review state belongs outside the source tree.
+eyetoo-review-output/

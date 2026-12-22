@@ -1,86 +1,51 @@
 ---
 name: "eyetoo"
-description: "Use when the user asks to remove image backgrounds, upscale images, or run a local on-demand image processing pipeline with eyetoo. Supports local background removal (RMBG-2.0 via rembg, or Apple Vision with --fast) and image upscaling via Real-ESRGAN or Pillow fallback, especially for files in PNG, JPG, JPEG, WEBP, TIFF, BMP formats."
+description: "Remove backgrounds, upscale images, review photos and screenshots, recognise text, classify images, compare similarity, make contact sheets and arrange reviewed selections in Spread. Endgame is primary and Mac processing is optional."
 ---
 
 # eyetoo
 
-Use the local `eyetoo` CLI for image background removal and upscaling. The pipeline is local-only and does not use cloud processing.
+Use Endgame by default. Inputs travel over SSH to the user’s worker and results return to the Mac. If unavailable, report the failure. Use `--local` on each command only when the user chooses Mac processing. The UI defaults to Endgame and has a Mac selector.
 
-## Locate the Repo
+## Resolve the checkout and task
 
-Prefer the current repository if it contains `pyproject.toml` with `name = "eyetoo"`. Otherwise, find a clone or ask the user for the path.
+Use the current Eyetoo checkout or `~/Projects/eyetoo`. The installed skill may be a symlink. Its resolved project path is two directories above the skill folder. Verify the checkout contains `bin/eyetoo` and `bin/eyetoo-review`. Use absolute input and output paths because the editing wrapper changes directories.
 
-If using an installed `eyetoo` command outside the clone, `eyetoo install-realesrgan` stores Real-ESRGAN under `~/.local/share/eyetoo`. Set `EYETOO_HOME` only when you want the installed command to use a clone-local `tools/` folder:
+For image understanding, screenshot or Photos review, grouping, comparison, contact sheets or Spread, read [AGENTS.md](../../AGENTS.md) and the [review workflow](../../scripts/image-review/README.md) before processing. Use `bin/eyetoo-review` from the checkout. Endgame text recognition is English. Keep the same device for scan and compare. Preserve originals and keep private records outside Git.
 
-```bash
-export EYETOO_HOME=/path/to/eyetoo
-```
+## Editing commands
 
-## Commands
+Run the matching device check and only the requested operation. Set `input` to the absolute image or folder path and `out` to the intended output directory. Append `--local` to both the check and the operation for an explicit Mac job.
 
-Run commands from the project directory:
-
-```bash
-uv sync
+```sh
 bin/eyetoo doctor
-bin/eyetoo bg-remove input.jpg -o ./out
-bin/eyetoo bg-remove input.jpg --fast -o ./out
-bin/eyetoo upscale input.png -s 4 -o ./out
-bin/eyetoo pipeline input.jpg -s 4 -o ./out
-bin/eyetoo install-realesrgan
+bin/eyetoo bg-remove "$input" -o "$out"
+bin/eyetoo upscale "$input" -s 4 -o "$out"
+bin/eyetoo pipeline "$input" -s 4 -o "$out"
 ```
 
 Use `pipeline` when the user wants both background removal and upscaling. Use `bg-remove` or `upscale` for single-step work.
 
 ## Background Removal
 
-Default model is `bria-rmbg` (RMBG-2.0): best edges in testing, about 10s per image on an M4 CPU, ~1GB download on first use. Use it unless the user wants speed over quality.
+Default model is `bria-rmbg` (RMBG-2.0): best edges in testing, ~1GB download on first use. Use it unless the user wants speed over quality.
 
-Use `--fast` for quick previews or big batches where edges don't matter: Apple Vision subject lift, about 0.1s per image, no download, but leaves a faint halo around hair and sometimes keeps extra objects.
+Use `--fast` for quick previews or big batches where edges don't matter: BiRefNet Lite on Endgame or Apple Vision on Mac.
 
 If `bria-rmbg` gets an image wrong, retry with `--model birefnet-general` (also the pick for commercial work, since RMBG-2.0 weights are non-commercial).
 
 ## Upscale Engines
 
-Prefer `--engine auto` unless the user asks for a specific engine. Auto tries Real-ESRGAN first and falls back to Pillow/Lanczos if the native upscaler is unavailable.
+Prefer `--engine auto` unless the user asks for a specific engine. Auto uses Real-ESRGAN x4plus on Endgame. Only Mac auto mode falls back to Pillow/Lanczos.
 
-Use `--engine realesrgan` when the user specifically needs AI super-resolution and you want failures to be explicit. Use `--engine pillow` only for deterministic local resizing when AI upscale quality is not required.
+Use `--engine realesrgan` when the user specifically needs AI super-resolution and you want failures to be explicit. Use `--engine pillow` only for deterministic resizing when AI upscale quality is not required.
 
 ## Inputs and Outputs
 
-Inputs can be a single image or a folder. Folder inputs are processed recursively for supported image extensions, and nested folders are preserved under the output directory.
+Editing supports PNG, JPG, JPEG, WebP, TIF, TIFF and BMP. Inputs can be a single image or a folder. Folder inputs are processed recursively for supported image extensions, and nested folders are preserved under the output directory.
 
-The default output directory is:
-
-```bash
-~/eyetoo-output
-```
-
-Output naming:
-
-- Background removal: `name-bgremoved.png`
-- Upscaling: `name-x4.png` for Real-ESRGAN, or `name-x4-lanczos.png` for Pillow
-- Pipeline: `name-bgremoved-x4.png`
+Default output is `~/eyetoo-output`. Check for existing files before writing. For a 4× job expect `name-x4.png` for Real-ESRGAN or `name-x4-lanczos.png` for Pillow. Cutouts use `name-bgremoved.png`. Combined jobs include both suffixes.
 
 ## Validation
 
-Before relying on the pipeline, run:
-
-```bash
-bin/eyetoo doctor
-```
-
-Expected healthy state for the full pipeline:
-
-- `rembg: available`
-- `Real-ESRGAN: installed`
-- `Real-ESRGAN models: installed`
-
-If Real-ESRGAN models are missing, run:
-
-```bash
-bin/eyetoo install-realesrgan
-```
-
-After processing, verify outputs with `file output.png` or by opening the image when visual quality matters.
+Expect Endgame and the RTX 4060 from the default check. Check the exit status, verify the returned files and dimensions with `file`, and report paths and any failures. Inspect cutout edges visually when quality matters. For setup or worker changes see [maintenance](../../README.md#maintenance).

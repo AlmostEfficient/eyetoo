@@ -266,15 +266,44 @@ def doctor_cmd(args):
     return 0
 
 
+def ui_cmd(args):
+    from .ui import ui_cmd as serve
+    return serve(args)
+
+
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="eyetoo", description="Local image bg removal/upscaling pipeline")
+    p=argparse.ArgumentParser(prog="eyetoo", description="Endgame image processing (use --local for Mac)")
     sub=p.add_subparsers(required=True)
-    bg=sub.add_parser("bg-remove", aliases=["bg"]); bg.add_argument("input"); bg.add_argument("-o","--output"); bg.add_argument("--model", default=DEFAULT_BG_MODEL); bg.add_argument("--fast", action="store_true", help="Apple Vision subject lift: ~0.1s/image, rougher hair edges"); bg.set_defaults(func=bg_cmd)
+    bg=sub.add_parser("bg-remove", aliases=["bg"]); bg.add_argument("input"); bg.add_argument("-o","--output"); bg.add_argument("--model", default=DEFAULT_BG_MODEL); bg.add_argument("--fast", action="store_true", help="Fast cutout (BiRefNet Lite on Endgame, Apple Vision on Mac)"); bg.set_defaults(func=bg_cmd)
     up=sub.add_parser("upscale", aliases=["up"]); up.add_argument("input"); up.add_argument("-o","--output"); up.add_argument("-s","--scale", type=int, default=4, choices=[2,3,4]); up.add_argument("--engine", choices=["auto","realesrgan","pillow"], default="auto"); up.add_argument("--model", default="realesrgan-x4plus"); up.set_defaults(func=up_cmd)
     pipe=sub.add_parser("pipeline", aliases=["pipe"]); pipe.add_argument("input"); pipe.add_argument("-o","--output"); pipe.add_argument("-s","--scale", type=int, default=4, choices=[2,3,4]); pipe.add_argument("--model", default=DEFAULT_BG_MODEL); pipe.add_argument("--fast", action="store_true"); pipe.add_argument("--engine", choices=["auto","realesrgan","pillow"], default="auto"); pipe.add_argument("--upscale-model", default="realesrgan-x4plus"); pipe.add_argument("--keep-tmp", action="store_true"); pipe.set_defaults(func=pipeline_cmd)
     install=sub.add_parser("install-realesrgan"); install.add_argument("--install-root"); install.add_argument("--force", action="store_true"); install.set_defaults(func=install_realesrgan_cmd)
     d=sub.add_parser("doctor"); d.set_defaults(func=doctor_cmd)
+    ui=sub.add_parser("ui", help="drag-and-drop page on localhost"); ui.add_argument("-o","--output"); ui.add_argument("-p","--port", type=int, default=8765); ui.add_argument("--no-open", action="store_true"); ui.set_defaults(func=ui_cmd)
+    for parser in (p, bg, up, pipe, d):
+        parser.add_argument("--local", action="store_true", default=argparse.SUPPRESS,
+                            help="Process on this Mac instead of Endgame")
     args=p.parse_args(argv)
+    if args.func in (bg_cmd, up_cmd, pipeline_cmd, doctor_cmd) and not getattr(args, "local", False):
+        from . import remote
+        try:
+            if args.func == doctor_cmd:
+                info, = remote.requests([{"op": "doctor"}])
+                print(f"Endgame: {info['device']} | rembg and Real-ESRGAN installed")
+                return 0
+            images = collect_images(Path(args.input).expanduser())
+            op = {bg_cmd: "bg", up_cmd: "up", pipeline_cmd: "pipe"}[args.func]
+            for path in remote.process(images, ensure_out(args.output), op,
+                                       fast=getattr(args, "fast", False), model=args.model,
+                                       scale=getattr(args, "scale", 4), engine=getattr(args, "engine", "auto"),
+                                       upscale_model=getattr(args, "upscale_model", args.model),
+                                       keep=getattr(args, "keep_tmp", False)):
+                print(path)
+            return 0
+        except (OSError, ValueError, RuntimeError) as exc:
+            return report_input_error(exc)
+    if args.func == ui_cmd and getattr(args, "local", False):
+        p.error("Choose Mac in the UI to process locally")
     return args.func(args)
 
 if __name__ == "__main__": raise SystemExit(main())

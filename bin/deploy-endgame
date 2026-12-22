@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ssh endgame 'mkdir -p worker/projects/eyetoo'
+rsync -a worker/process.py worker/requirements.txt endgame:worker/projects/eyetoo/
+ssh endgame 'bash -se' <<'REMOTE'
+cd worker/projects/eyetoo
+test -x .venv/bin/python || uv venv --python 3.12
+uv pip install -r requirements.txt
+file=realesrgan-x4plus.pth
+if ! test -f "$file"; then
+    curl -fsSL https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth -o "$file.part"
+    echo "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1  $file.part" | sha256sum -c -
+    mv "$file.part" "$file"
+fi
+echo '{"op":"doctor"}' | .venv/bin/python process.py | grep '"device"'
+REMOTE
